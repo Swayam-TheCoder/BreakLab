@@ -1,14 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { labs, labCount } from "./expected-labs";
 
-const labs = {
-  "cart-capacity": "Cart at capacity",
-  "coupon-boundary": "Coupon boundary",
-  "mixed-cart": "The half-restored order",
-  "remove-cart": "The returning notebook",
-  "stale-search": "Stale search",
-  "vanishing-cart": "Vanishing cart",
-  "duplicate-pending": "Duplicate pending requests",
-};
 
 for (const width of [1440, 390]) {
   test(`every lab's role strip fits its card at ${width}px`, async ({
@@ -20,7 +12,7 @@ for (const width of [1440, 390]) {
     for (const path of ["/#/", "/#/labs"]) {
       await page.goto(path);
       const cards = page.getByRole("article");
-      await expect(cards).toHaveCount(Object.keys(labs).length);
+      await expect(cards).toHaveCount(labCount);
       for (const card of await cards.all()) {
         const strip = card.getByRole("navigation", { name: / roles$/ });
         const cardBox = (await card.boundingBox())!;
@@ -63,7 +55,7 @@ for (const [view, path] of [
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(path);
     const cards = page.getByRole("article");
-    await expect(cards).toHaveCount(Object.keys(labs).length);
+    await expect(cards).toHaveCount(labCount);
 
     for (const [index, card] of (await cards.all()).entries()) {
       const role = card
@@ -103,6 +95,59 @@ test("card role icons show a static shadow with reduced motion", async ({
   await expect(role).toHaveCSS("text-decoration-line", "none");
 });
 
+test("lab role tabs lift each icon without underlining the labels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  for (const [id, title] of Object.entries(labs)) {
+    await page.goto(`/#/lab/${id}/detective`);
+    const tabs = page.getByRole("navigation", { name: title + " roles" });
+    const links = tabs.getByRole("link");
+    await expect(links).toHaveCount(4);
+    for (const role of await links.all()) {
+      const icon = role.locator("svg");
+      await icon.hover();
+      await expect(role).toHaveCSS("text-decoration-line", "none");
+      await expect(icon).toHaveCSS(
+        "transform",
+        "matrix(1.12, 0, 0, 1.12, 0, -5)",
+      );
+    }
+    await expect(tabs.getByRole("link", { name: "Detective" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+});
+
+test("lab role tabs keep static keyboard feedback with reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  for (const route of ["detective", "debrief"]) {
+    await page.goto(`/#/lab/vanishing-cart/${route}`);
+    const tester = page
+      .getByRole("navigation", { name: "Vanishing cart roles" })
+      .getByRole("link", { name: "Tester" });
+    const icon = tester.locator("svg");
+    const shadow = await icon.evaluate(
+      (element) => getComputedStyle(element).boxShadow,
+    );
+
+    await page.keyboard.press("Tab");
+    await tester.focus();
+    await expect(tester).toHaveCSS("outline-style", "solid");
+    await expect(tester).toHaveCSS("outline-offset", "-3px");
+    await expect(tester).toHaveCSS("text-decoration-line", "none");
+    await expect(icon).not.toHaveCSS("box-shadow", shadow);
+    await expect(icon).toHaveCSS("transform", "none");
+  }
+});
+
 // Each card's main action link, found by its destination.
 function action(page: Page, id: string, target: string) {
   return page
@@ -136,37 +181,81 @@ async function completeVisited(page: Page) {
     "cart-capacity": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "20",
     },
     "coupon-boundary": {
       field: "discount",
       action: { type: "subtotal", value: 50000 },
+      value: "50",
+    },
+    "invalid-coupon": {
+      field: "discount",
+      action: { type: "subtotal", value: 50100 },
+      value: "0",
     },
     "mixed-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "1",
+    },
+    "replace-cart-item": {
+      field: "cart.notebook",
+      action: { type: "add", sku: "notebook" },
+      value: "1",
+    },
+    "pencil-removal": {
+      field: "cart.pencil",
+      action: { type: "remove", sku: "pencil" },
+      value: "0",
     },
     "remove-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "0",
+    },
+    "remove-underflow": {
+      field: "cart.notebook",
+      action: { type: "remove", sku: "notebook" },
+      value: "0",
+    },
+    "premature-search-result": {
+      field: "results",
+      action: { type: "search", id: 1, query: "ca" },
+      value: "",
+    },
+    "stale-results-on-search": {
+      field: "results",
+      action: { type: "search", id: 1, query: "ca" },
+      value: "",
     },
     "stale-search": {
       field: "results",
       action: { type: "search", id: 1, query: "ca" },
+      value: "0",
     },
     "vanishing-cart": {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
+      value: "0",
     },
-    "duplicate-pending": {
-      field: "results",
-      action: { type: "search", id: 1, query: "ca" },
+    "receipt-reset-basket": {
+      field: "discount",
+      action: { type: "subtotal", value: 50100 },
+      value: "5010",
     },
+    "search-count-duplicate": {
+      field: "results.length",
+      action: { type: "search", id: 1, query: "dune" },
+      value: "0",
+    },
+
   };
   await page.evaluate((saved) => {
     for (const key of Object.keys(localStorage)) {
       const progress = JSON.parse(localStorage.getItem(key)!);
-      const { field, action } = saved[progress.id as keyof typeof saved];
-      progress.accepted = { actions: [action], field, value: "0" };
+      const { field, action, value } =
+        saved[progress.id as keyof typeof saved];
+      progress.accepted = { actions: [action], field, value };
       for (const role of Object.keys(progress.earned))
         progress.earned[role] = true;
       for (const review of Object.values<{ passed: boolean }>(progress.reviews))
@@ -179,7 +268,7 @@ async function completeVisited(page: Page) {
 
 test("unvisited lab actions name the role and lab", async ({ page }) => {
   await page.goto("/#/");
-  await expect(page.locator("article")).toHaveCount(Object.keys(labs).length);
+  await expect(page.locator("article")).toHaveCount(labCount);
 
   const names = [];
   for (const [id, title] of Object.entries(labs)) {
@@ -235,4 +324,11 @@ test("the featured completed lab names its debrief on a narrow screen", async ({
   }
   expect(names.filter((n) => n.startsWith("View debrief"))).toHaveLength(1);
   await expectUniqueNames(page, names);
+
+  await page.goto("/#/lab/coupon-boundary/tester");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Resume", exact: true }),
+  ).toHaveAttribute("href", "#/lab/coupon-boundary/debrief");
 });
