@@ -7,6 +7,7 @@ const labs = {
   "remove-cart": "The returning notebook",
   "stale-search": "Stale search",
   "vanishing-cart": "Vanishing cart",
+  "duplicate-pending": "Duplicate pending requests",
 };
 
 for (const width of [1440, 390]) {
@@ -156,6 +157,10 @@ async function completeVisited(page: Page) {
       field: "cart.notebook",
       action: { type: "add", sku: "notebook" },
     },
+    "duplicate-pending": {
+      field: "results",
+      action: { type: "search", id: 1, query: "ca" },
+    },
   };
   await page.evaluate((saved) => {
     for (const key of Object.keys(localStorage)) {
@@ -174,7 +179,7 @@ async function completeVisited(page: Page) {
 
 test("unvisited lab actions name the role and lab", async ({ page }) => {
   await page.goto("/#/");
-  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator("article")).toHaveCount(Object.keys(labs).length);
 
   const names = [];
   for (const [id, title] of Object.entries(labs)) {
